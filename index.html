@@ -30,7 +30,7 @@
 
   <style>
     :root {
-      /* Website Shell Palette (from attached image) */
+      /* Website Shell Palette (from your attached reference) */
       --site-abyss: #0E2931;
       --site-teal: #12484C;
       --site-sea: #2B7574;
@@ -38,7 +38,7 @@
       --site-crimson-hover: #a01816;
       --site-bone: #E2E2E0;
 
-      /* Active Ticket Variables (Overridden per movie preset) */
+      /* Active Ticket Variables (Unique per movie poster) */
       --tkt-bg: #1c1610;
       --tkt-bg-secondary: #3b2816;
       --tkt-ink: #f4ead5;
@@ -109,6 +109,19 @@
 
     .ticket-scalloped:hover {
       transform: translateY(-4px);
+    }
+
+    /* Clean unmasked mode used ONLY during html2canvas PDF capture so it never turns black */
+    .pdf-capture-mode .ticket-scalloped {
+      -webkit-mask-image: none !important;
+      mask-image: none !important;
+      box-shadow: none !important;
+      border-radius: 6px !important;
+      transform: none !important;
+    }
+
+    .pdf-capture-mode .paper-grain {
+      display: none !important;
     }
 
     .paper-grain {
@@ -206,7 +219,7 @@
       box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55), inset 0 1px 1px #ffffff;
     }
 
-    /* PRINT STYLESHEET */
+    /* PRINT STYLESHEET — Exact 70mm x 140mm Collectible Output */
     @media print {
       @page {
         size: A4 portrait;
@@ -248,12 +261,19 @@
         padding-top: 12mm !important;
       }
 
+      /* Avoid CSS mask-image black boxes on iOS Safari / Chrome Print-to-PDF */
       .ticket-scalloped {
         width: 70mm !important;
         height: 140mm !important;
         box-shadow: none !important;
         transform: none !important;
-        border: 0.25mm dashed rgba(0, 0, 0, 0.25) !important;
+        border: 0.3mm dashed rgba(0, 0, 0, 0.35) !important;
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+      }
+
+      .paper-grain {
+        display: none !important;
       }
 
       .print-guides {
@@ -261,7 +281,7 @@
         margin-top: 8mm;
         font-family: 'Courier Prime', monospace;
         font-size: 9pt;
-        color: #555555;
+        color: #444444;
         text-align: center;
       }
 
@@ -297,7 +317,7 @@
     <span id="toast-msg">Ticket updated</span>
   </div>
 
-  <!-- Top Navigation Bar (Site Palette: #0E2931, #12484C, #2B7574, #861211, #E2E2E0) -->
+  <!-- Top Navigation Bar (Site Palette ONLY: #0E2931, #12484C, #2B7574, #861211, #E2E2E0) -->
   <header class="no-print sticky top-0 z-30 bg-[#12484C]/95 backdrop-blur-md border-b border-[#E2E2E0]/20 px-4 sm:px-6 py-3 shadow-lg">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3 sm:gap-5">
@@ -404,9 +424,9 @@
       </div>
 
       <!-- TICKETS DISPLAY CONTAINER (Uses unique per-movie colors) -->
-      <div id="export-tickets-pair" class="tickets-wrapper relative z-10 flex flex-col sm:flex-row items-center justify-center gap-8 sm:gap-10 my-auto">
+      <div id="export-tickets-pair" class="tickets-wrapper relative z-10 flex flex-col sm:flex-row items-center justify-center gap-8 sm:gap-10 my-auto p-2">
 
-        <!-- LEFT TICKET: POSTER CARD -->
+        <!-- LEFT TICKET: DARK-FRAMED POSTER & TOP QUOTE HEADER -->
         <div id="ticket-back" class="ticket-scalloped select-none overflow-hidden flex flex-col justify-between" style="background-color: var(--tkt-bg); color: var(--tkt-ink);">
           <div class="paper-grain absolute inset-0 z-20"></div>
 
@@ -416,11 +436,10 @@
           </div>
 
           <div class="relative flex-1 w-full overflow-hidden bg-black/40">
-            <!-- crossorigin removed so TMDB posters display properly on GitHub Pages -->
             <img id="back-poster-img" referrerpolicy="no-referrer" src="" alt="Movie Poster" class="w-full h-full object-cover object-center transition-all duration-500" />
             <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(10,14,16,0.12) 0%, transparent 25%, transparent 75%, rgba(10,14,16,0.22) 100%);"></div>
 
-            <!-- Scannable QR Badge -->
+            <!-- Optional Scannable QR Badge -->
             <div id="back-qr-container" class="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-2 bg-black/75 backdrop-blur-md p-1.5 rounded-lg border border-white/25 shadow-lg">
               <div class="text-right pr-0.5">
                 <div id="back-seats-display" class="text-[7.5px] font-mono text-white/95">G16–G22</div>
@@ -437,7 +456,7 @@
           </div>
         </div>
 
-        <!-- RIGHT TICKET: INFO STUB -->
+        <!-- RIGHT TICKET: CLASSIC MEGABOX ORIGINAL TICKET STUB -->
         <div id="ticket-front" class="ticket-scalloped select-none overflow-hidden flex flex-col justify-between" style="background-color: var(--tkt-bg); color: var(--tkt-ink);">
           <img id="front-bg-poster" referrerpolicy="no-referrer" src="" alt="" class="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-[2px] opacity-40 transition-all duration-500" />
           <div id="front-color-wash" class="absolute inset-0 transition-opacity duration-500" style="background: linear-gradient(175deg, rgba(28,22,16,0.82) 0%, rgba(59,40,22,0.72) 48%, rgba(28,22,16,0.92) 100%);"></div>
@@ -445,7 +464,7 @@
 
           <div class="relative z-10 flex flex-col h-full px-3.5 py-3.5 justify-between" style="color: var(--tkt-ink);">
             <div class="flex items-center justify-between text-[8px] font-display font-bold tracking-[0.12em] uppercase opacity-95 pb-1.5 px-0.5">
-              <span>ORIGINAL TICKET</span>
+              <span>MEGABOX ORIGINAL TICKET</span>
               <span id="disp-watched-top" class="font-mono font-bold tracking-wider" style="color: var(--tkt-accent);">2026.12.20 • No. 01</span>
             </div>
 
@@ -497,7 +516,7 @@
 
               <div class="grid grid-cols-2 text-[8px]" style="border-bottom: 1px solid var(--tkt-border);">
                 <div class="px-2.5 py-1.5" style="border-right: 1px solid var(--tkt-border);">
-                  <div class="text-[7.5px] opacity-75">Date</div>
+                  <div class="text-[7.5px] opacity-75">Watched Date</div>
                   <div id="disp-date" class="font-mono font-bold text-[8.5px] mt-0.5 truncate" style="color: var(--tkt-accent);">2026.12.20</div>
                 </div>
                 <div class="px-2.5 py-1.5">
@@ -538,7 +557,7 @@
       </div>
 
       <p class="no-print relative z-10 mt-6 text-[11px] text-[#E2E2E0]/75 text-center max-w-md">
-        Each ticket keeps its own unique poster-matched colors. Use <span class="text-[#E2E2E0] font-semibold">Share PDF</span> or <span class="text-[#E2E2E0] font-semibold">Print Ticket</span> to save.
+        Each ticket keeps its own unique poster-matched colors. Use <span class="text-[#E2E2E0] font-semibold">Share PDF</span> to export clean, full-color tickets without black boxes.
       </p>
     </section>
 
@@ -1171,7 +1190,7 @@
           <div class="absolute inset-0" style="background: linear-gradient(125deg, ${hexToRgba(m.colors.bg, 0.90)} 0%, ${hexToRgba(m.colors.bg2, 0.85)} 100%);"></div>
           <div class="relative z-10 h-full p-3 flex flex-col justify-between">
             <div class="flex items-center justify-between text-[7.5px] font-mono uppercase pb-1" style="border-bottom:1px solid ${borderCol};">
-              <span>ORIGINAL TICKET</span>
+              <span>MEGABOX ORIGINAL TICKET</span>
               <span class="font-bold" style="color:${m.colors.accent};">${m.date} • ${m.editionNo}</span>
             </div>
             <div class="grid grid-cols-12 gap-2 items-center my-auto py-1">
@@ -1286,6 +1305,7 @@
       }
     }
 
+    // Fixed PDF Export: temporarily disables CSS mask-image & grain overlay so tickets never render black
     async function shareCurrentTicketPDF() {
       const btn = document.getElementById('btn-share-pdf');
       const target = document.getElementById('export-tickets-pair');
@@ -1297,10 +1317,15 @@
       btn.innerHTML = `<span>Generating PDF...</span>`;
       showToast('Creating shareable PDF...');
 
+      // Temporarily remove CSS mask-image so html2canvas renders full color instead of solid black
+      target.classList.add('pdf-capture-mode');
+
       try {
+        await new Promise(r => setTimeout(r, 80));
         const canvas = await html2canvas(target, {
           scale: 2,
           useCORS: true,
+          allowTaint: true,
           backgroundColor: '#0E2931',
           logging: false
         });
@@ -1341,9 +1366,10 @@
         }
       } catch (err) {
         console.warn('PDF export fallback:', err);
-        showToast('Direct PDF blocked by image host — opening Print to PDF...');
+        showToast('Opening Print to PDF...');
         window.print();
       } finally {
+        target.classList.remove('pdf-capture-mode');
         btn.disabled = false;
         btn.innerHTML = originalHTML;
       }
@@ -1365,7 +1391,7 @@
                 <img src="${m.poster}" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;" />
               </div>
               <div class="ticket-scalloped" style="background:${m.colors.bg2};color:${m.colors.ink};padding:14px;display:flex;flex-direction:column;justify-content:space-between;font-family:Inter,sans-serif;">
-                <div style="font-size:10px;font-weight:700;">ORIGINAL TICKET • ${m.editionNo}</div>
+                <div style="font-size:10px;font-weight:700;">MEGABOX ORIGINAL TICKET • ${m.editionNo}</div>
                 <div style="text-align:center;">
                   <div style="font-size:18px;font-weight:800;">${m.title}</div>
                   <div style="font-size:10px;margin-top:4px;color:${m.colors.accent};">${m.date} • ${m.time}</div>

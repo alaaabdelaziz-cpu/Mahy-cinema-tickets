@@ -1305,14 +1305,47 @@
       }
     }
 
-    // Fixed PDF Export: temporarily disables CSS mask-image & grain overlay so tickets never render black
+    // Convert an external image URL to a base64 data URL so html2canvas can render it into the PDF
+    async function imageUrlToDataUrl(url) {
+      if (!url || url.startsWith('data:')) return url;
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) throw new Error('Direct fetch failed');
+        const blob = await res.blob();
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      } catch (e) {
+        // Fallback through a CORS-friendly proxy if direct fetch is blocked
+        const proxyUrl = `https://wsrv.nl/?url=${encodeURIComponent(url.replace(/^https?:\/\//, ''))}`;
+        const res = await fetch(proxyUrl);
+        if (!res.ok) throw new Error('Proxy fetch failed');
+        const blob = await res.blob();
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+    }
+
+    // Fixed PDF Export: embeds poster as base64 data URL & disables mask-image so tickets render in full color
     async function shareCurrentTicketPDF() {
       const btn = document.getElementById('btn-share-pdf');
       const target = document.getElementById('export-tickets-pair');
+      const backImg = document.getElementById('back-poster-img');
+      const frontImg = document.getElementById('front-bg-poster');
       const data = PRESETS[activePresetId] || PRESETS.dune;
       const fileName = `${data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-ticket.pdf`;
 
       const originalHTML = btn.innerHTML;
+      const origBackSrc = backImg.src;
+      const origFrontSrc = frontImg.src;
+
       btn.disabled = true;
       btn.innerHTML = `<span>Generating PDF...</span>`;
       showToast('Creating shareable PDF...');
@@ -1321,11 +1354,18 @@
       target.classList.add('pdf-capture-mode');
 
       try {
-        await new Promise(r => setTimeout(r, 80));
+        // Embed the poster as a base64 data URL so html2canvas won't drop it as a cross-origin image
+        if (origBackSrc && !origBackSrc.startsWith('data:')) {
+          const dataUrl = await imageUrlToDataUrl(origBackSrc);
+          backImg.src = dataUrl;
+          frontImg.src = dataUrl;
+        }
+
+        await new Promise(r => setTimeout(r, 120));
         const canvas = await html2canvas(target, {
           scale: 2,
           useCORS: true,
-          allowTaint: true,
+          allowTaint: false,
           backgroundColor: '#0E2931',
           logging: false
         });
@@ -1369,6 +1409,8 @@
         showToast('Opening Print to PDF...');
         window.print();
       } finally {
+        backImg.src = origBackSrc;
+        frontImg.src = origFrontSrc;
         target.classList.remove('pdf-capture-mode');
         btn.disabled = false;
         btn.innerHTML = originalHTML;

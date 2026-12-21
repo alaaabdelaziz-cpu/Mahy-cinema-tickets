@@ -274,7 +274,11 @@
       inset: 0;
       background: linear-gradient(115deg, rgba(226,226,224,0.16) 0%, rgba(255,255,255,0.02) 38%, rgba(43,117,116,0.14) 72%, transparent 100%);
       pointer-events: none;
-      z-index: 20;
+      z-index: 5;
+    }
+    .sleeve-flip-wrap {
+      position: relative;
+      z-index: 10;
     }
     .binder-metal-ring {
       background: linear-gradient(180deg, #526165 0%, #E2E2E0 35%, #374347 70%, #E2E2E0 100%);
@@ -821,10 +825,20 @@
           <span>🔒</span>
           <span id="label-album-lock">Set PIN</span>
         </button>
+        <button onclick="changeAlbumPin()" id="btn-change-pin" class="hidden px-3.5 py-2 rounded-xl bg-[#0E2931] hover:bg-[#2B7574] text-[#E2E2E0] border border-[#E2E2E0]/25 font-bold text-xs transition cursor-pointer shadow flex items-center gap-1.5">
+          <span>🔑</span>
+          <span>Change PIN</span>
+        </button>
         <button onclick="printAllCollection()" class="px-3.5 py-2 rounded-xl bg-[#861211] hover:bg-[#a01816] text-[#E2E2E0] font-bold text-xs transition cursor-pointer shadow">
           Print Both (70×140mm)
         </button>
       </div>
+    </div>
+
+    <div class="flex items-center justify-between gap-2 bg-[#0E2931]/75 border border-[#E2E2E0]/15 rounded-2xl px-4 py-2 text-[11px] text-[#E2E2E0]/80">
+      <span>🛡️ <strong>Private & Secure:</strong> Your journal notes, emojis, and camera photos stay strictly on this device (local storage only).</span>
+      <span class="hidden sm:inline font-mono text-[#E2E2E0]/60">Tap any sleeve to open Journal</span>
+    </div>
     </div>
 
     <div class="flex items-center justify-between gap-2 bg-[#0E2931]/75 border border-[#E2E2E0]/15 rounded-2xl px-4 py-2 text-[11px] text-[#E2E2E0]/80">
@@ -1036,40 +1050,35 @@
 
     function updateLockButtonLabel() {
       const lbl = document.getElementById('label-album-lock');
-      if (!lbl) return;
+      const changeBtn = document.getElementById('btn-change-pin');
       const hasPin = Boolean(localStorage.getItem(ALBUM_PIN_KEY));
-      if (!hasPin) lbl.textContent = 'Set PIN';
-      else lbl.textContent = isAlbumUnlocked ? 'Lock Album' : 'Unlock Album';
+      if (lbl) {
+        if (!hasPin) lbl.textContent = 'Set PIN';
+        else lbl.textContent = isAlbumUnlocked ? 'Lock Album' : 'Unlock Album';
+      }
+      if (changeBtn) {
+        changeBtn.classList.toggle('hidden', !hasPin);
+      }
     }
 
-    function toggleAlbumPinLock() {
+    function changeAlbumPin() {
       const existingPin = localStorage.getItem(ALBUM_PIN_KEY);
       if (!existingPin) {
-        const pin = prompt('Set a 4-digit PIN to lock your private Photo Album on this device:');
-        if (pin && pin.trim().length >= 4) {
-          localStorage.setItem(ALBUM_PIN_KEY, pin.trim());
-          isAlbumUnlocked = false;
-          updateLockButtonLabel();
-          renderPhotoAlbum();
-          showToast('Album locked with your PIN!');
-        }
+        toggleAlbumPinLock();
         return;
       }
-      if (isAlbumUnlocked) {
-        isAlbumUnlocked = false;
-        updateLockButtonLabel();
-        renderPhotoAlbum();
-        showToast('Album locked');
-      } else {
-        const attempt = prompt('Enter your 4-digit PIN to unlock the Photo Album:');
-        if (attempt && attempt.trim() === existingPin) {
-          isAlbumUnlocked = true;
-          updateLockButtonLabel();
-          renderPhotoAlbum();
-          showToast('Album unlocked!');
-        } else if (attempt !== null) {
-          showToast('Incorrect PIN');
-        }
+      const current = prompt('Enter your current PIN:');
+      if (current === null) return;
+      if (current.trim() !== existingPin) {
+        showToast('Incorrect current PIN');
+        return;
+      }
+      const nextPin = prompt('Enter your new PIN (at least 4 digits):');
+      if (nextPin && nextPin.trim().length >= 4) {
+        localStorage.setItem(ALBUM_PIN_KEY, nextPin.trim());
+        showToast('PIN updated successfully!');
+      } else if (nextPin !== null) {
+        showToast('PIN must be at least 4 characters');
       }
     }
 
@@ -1358,84 +1367,51 @@
 
     function buildHorizontalSleeveHTML(key, m, side) {
       const borderCol = hexToRgba(m.colors.ink, 0.4);
-      const entry = getJournalEntry(key);
-      const hasNote = entry.text && entry.text.trim().length > 0;
-      const hasPhoto = Boolean(entry.photo);
-
-      const journalBackHTML = `
-        <div onclick="event.stopPropagation(); openAlbumModal('${key}')" class="sleeve-flip-face sleeve-flip-back cursor-pointer w-full h-[154px] rounded-xl overflow-hidden shadow-lg p-3 flex flex-col justify-between" style="background:${m.colors.bg2};color:${m.colors.ink};border:1px solid ${borderCol};">
-          <div class="flex items-center justify-between text-[8px] font-mono uppercase pb-1" style="border-bottom:1px dashed ${borderCol};">
-            <span>📔 MEMORY JOURNAL</span>
-            <span style="color:${m.colors.accent};">${m.editionNo} • TAP TO WRITE</span>
-          </div>
-          <div class="flex items-center gap-2.5 my-auto overflow-hidden">
-            ${hasPhoto ? `<img src="${entry.photo}" alt="Memory" class="w-16 h-16 rounded-lg object-cover border border-white/25 shrink-0" />` : ''}
-            <p class="text-[10px] leading-snug line-clamp-4 opacity-95 whitespace-pre-wrap">${hasNote ? entry.text.replace(/</g, '&lt;') : 'Tap here to add emojis, journal notes, or a camera photo from this movie night 🍿❤️'}</p>
-          </div>
-          <div class="flex items-center justify-between text-[7.5px] font-mono opacity-75">
-            <span>🔒 Saved on device</span>
-            <span onclick="event.stopPropagation(); this.closest('.sleeve-flip-wrap').classList.toggle('is-flipped')" class="underline cursor-pointer">Flip Back ↻</span>
-          </div>
-        </div>
-      `;
 
       if (side === 'back') {
         return `
-          <div class="sleeve-flip-wrap" onclick="this.classList.toggle('is-flipped')" title="Click to rotate 180°">
-            <div class="sleeve-flip-inner">
-              <div class="sleeve-flip-face cursor-pointer group relative w-full h-[154px] rounded-xl overflow-hidden shadow-lg" style="background:${m.colors.bg};">
-                <img src="${m.poster}" referrerpolicy="no-referrer" alt="${m.title}" class="absolute top-1/2 left-1/2 w-[154px] h-[520px] max-w-none -translate-x-1/2 -translate-y-1/2 rotate-90 object-cover object-center" />
-                <div class="absolute inset-0" style="background: linear-gradient(90deg, rgba(10,14,16,0.82) 0%, rgba(10,14,16,0.12) 55%, rgba(10,14,16,0.50) 100%);"></div>
-                <div class="relative z-10 h-full p-3 flex flex-col justify-between">
-                  <div class="flex items-center justify-between text-[8px] font-mono uppercase text-white gap-1">
-                    <span class="px-1.5 py-0.5 rounded bg-black/55">${m.editionNo} • ${m.screen}</span>
-                    <div class="flex items-center gap-1">
-                      <button type="button" onclick="event.stopPropagation(); openAlbumModal('${key}')" class="px-1.5 py-0.5 rounded bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold cursor-pointer transition">+ Journal / Photo</button>
-                      <button type="button" onclick="event.stopPropagation(); this.closest('.sleeve-flip-wrap').classList.toggle('is-flipped')" class="px-1.5 py-0.5 rounded bg-black/65 hover:bg-black/85 text-white font-bold cursor-pointer transition">↻ 180°</button>
-                    </div>
-                  </div>
-                  <div>
-                    <div class="text-sm font-bold uppercase tracking-wider" style="color:${m.colors.accent};">${m.title}</div>
-                    <div class="text-[9px] font-mono text-white/90">${m.date} • ${m.time}</div>
-                  </div>
-                </div>
+          <div onclick="openAlbumModal('${key}')" class="cursor-pointer group relative w-full h-[154px] rounded-xl overflow-hidden shadow-lg" style="background:${m.colors.bg};">
+            <img src="${m.poster}" referrerpolicy="no-referrer" alt="${m.title}" class="absolute top-1/2 left-1/2 w-[154px] h-[520px] max-w-none -translate-x-1/2 -translate-y-1/2 rotate-90 object-cover object-center" />
+            <div class="absolute inset-0" style="background: linear-gradient(90deg, rgba(10,14,16,0.82) 0%, rgba(10,14,16,0.12) 55%, rgba(10,14,16,0.50) 100%);"></div>
+            <div class="relative z-10 h-full p-3 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-[8px] font-mono uppercase text-white gap-1">
+                <span class="px-1.5 py-0.5 rounded bg-black/55">${m.editionNo} • ${m.screen}</span>
+                <button type="button" onclick="event.stopPropagation(); openAlbumModal('${key}')" class="px-2 py-0.5 rounded bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold cursor-pointer transition">+ Journal / Photo</button>
               </div>
-              ${journalBackHTML}
+              <div>
+                <div class="text-sm font-bold uppercase tracking-wider" style="color:${m.colors.accent};">${m.title}</div>
+                <div class="text-[9px] font-mono text-white/90">${m.date} • ${m.time}</div>
+              </div>
             </div>
           </div>
         `;
       }
       return `
-        <div class="sleeve-flip-wrap" onclick="this.classList.toggle('is-flipped')" title="Click to rotate 180°">
-          <div class="sleeve-flip-inner">
-            <div class="sleeve-flip-face cursor-pointer group relative w-full h-[154px] rounded-xl overflow-hidden shadow-lg" style="background:${m.colors.bg};color:${m.colors.ink};">
-              <img src="${m.poster}" referrerpolicy="no-referrer" alt="" class="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-[1.5px] opacity-35" />
-              <div class="absolute inset-0" style="background: linear-gradient(125deg, ${hexToRgba(m.colors.bg, 0.90)} 0%, ${hexToRgba(m.colors.bg2, 0.85)} 100%);"></div>
-              <div class="relative z-10 h-full p-3 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-[7.5px] font-mono uppercase pb-1" style="border-bottom:1px solid ${borderCol};">
-                  <span>MEGABOX ORIGINAL TICKET</span>
-                  <span class="font-bold" style="color:${m.colors.accent};">${m.date} • ${m.editionNo}</span>
-                </div>
-                <div class="grid grid-cols-12 gap-2 items-center my-auto py-1">
-                  <div class="col-span-7 pr-2" style="border-right:1px dashed ${borderCol};">
-                    <div class="text-sm font-bold uppercase truncate">${m.title}</div>
-                    <div class="text-[8px] opacity-85 truncate">${m.director} • ${m.time}</div>
-                    <p class="text-[8px] italic font-serif mt-1 line-clamp-2 opacity-90">${m.quote}</p>
-                  </div>
-                  <div class="col-span-5 pl-1 space-y-0.5 text-[7.5px] font-mono">
-                    <div class="opacity-70">THEATER</div>
-                    <div class="font-semibold truncate">${m.theater}</div>
-                    <div class="opacity-70 pt-0.5">REF</div>
-                    <div class="font-bold truncate" style="color:${m.colors.accent};">${m.bookingRef}</div>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between text-[7px] font-mono uppercase opacity-95 pt-1" style="border-top:1px solid ${borderCol};">
-                  <button type="button" onclick="event.stopPropagation(); openAlbumModal('${key}')" class="px-1.5 py-0.5 rounded bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold cursor-pointer transition">+ Journal / Photo</button>
-                  <button type="button" onclick="event.stopPropagation(); this.closest('.sleeve-flip-wrap').classList.toggle('is-flipped')" class="px-1.5 py-0.5 rounded bg-black/55 hover:bg-black/80 text-white font-bold cursor-pointer transition">↻ 180° Flip</button>
-                </div>
+        <div onclick="openAlbumModal('${key}')" class="cursor-pointer group relative w-full h-[154px] rounded-xl overflow-hidden shadow-lg" style="background:${m.colors.bg};color:${m.colors.ink};">
+          <img src="${m.poster}" referrerpolicy="no-referrer" alt="" class="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-[1.5px] opacity-35" />
+          <div class="absolute inset-0" style="background: linear-gradient(125deg, ${hexToRgba(m.colors.bg, 0.90)} 0%, ${hexToRgba(m.colors.bg2, 0.85)} 100%);"></div>
+          <div class="relative z-10 h-full p-3 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[7.5px] font-mono uppercase pb-1" style="border-bottom:1px solid ${borderCol};">
+              <span>MEGABOX ORIGINAL TICKET</span>
+              <span class="font-bold" style="color:${m.colors.accent};">${m.date} • ${m.editionNo}</span>
+            </div>
+            <div class="grid grid-cols-12 gap-2 items-center my-auto py-1">
+              <div class="col-span-7 pr-2" style="border-right:1px dashed ${borderCol};">
+                <div class="text-sm font-bold uppercase truncate">${m.title}</div>
+                <div class="text-[8px] opacity-85 truncate">${m.director} • ${m.time}</div>
+                <p class="text-[8px] italic font-serif mt-1 line-clamp-2 opacity-90">${m.quote}</p>
+              </div>
+              <div class="col-span-5 pl-1 space-y-0.5 text-[7.5px] font-mono">
+                <div class="opacity-70">THEATER</div>
+                <div class="font-semibold truncate">${m.theater}</div>
+                <div class="opacity-70 pt-0.5">REF</div>
+                <div class="font-bold truncate" style="color:${m.colors.accent};">${m.bookingRef}</div>
               </div>
             </div>
-            ${journalBackHTML}
+            <div class="flex items-center justify-between text-[7px] font-mono uppercase opacity-95 pt-1" style="border-top:1px solid ${borderCol};">
+              <button type="button" onclick="event.stopPropagation(); openAlbumModal('${key}')" class="px-2 py-0.5 rounded bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold cursor-pointer transition">+ Journal / Photo</button>
+              <span class="opacity-75">${m.formatMeta}</span>
+            </div>
           </div>
         </div>
       `;

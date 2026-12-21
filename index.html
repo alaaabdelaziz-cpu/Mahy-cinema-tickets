@@ -452,18 +452,7 @@
     <!-- 2-Movie Archive Strip -->
     <div id="studio-preset-strip" class="max-w-7xl mx-auto mt-3 pt-2.5 border-t border-[#E2E2E0]/15 flex items-center gap-2 overflow-x-auto pb-1">
       <span class="text-[10px] font-mono uppercase tracking-wider text-[#E2E2E0]/70 shrink-0 mr-1">Cinema History:</span>
-
-      <button onclick="loadPreset('dune')" id="btn-preset-dune" class="preset-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 bg-[#E2E2E0] text-[#0E2931] shadow border border-[#E2E2E0] cursor-pointer">
-        <span class="w-2.5 h-2.5 rounded-full bg-[#e09f3e]"></span>
-        <span>01. Dune: Part Three</span>
-        <span class="text-[10px] font-mono opacity-75">Dec 20</span>
-      </button>
-
-      <button onclick="loadPreset('doomsday')" id="btn-preset-doomsday" class="preset-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 text-[#E2E2E0]/85 hover:text-[#E2E2E0] hover:bg-[#2B7574] border border-transparent cursor-pointer">
-        <span class="w-2.5 h-2.5 rounded-full bg-[#4ea876]"></span>
-        <span>02. Avengers: Doomsday</span>
-        <span class="text-[10px] font-mono opacity-65">Dec 27</span>
-      </button>
+      <div id="preset-buttons-list" class="flex items-center gap-2"></div>
 
       <button onclick="loadPreset('custom')" id="btn-preset-custom" class="preset-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 text-[#E2E2E0] bg-[#861211] hover:bg-[#a01816] border border-[#E2E2E0]/30 cursor-pointer">
         <span>+ Custom Movie</span>
@@ -789,6 +778,15 @@
           <label class="block text-[11px] text-[#E2E2E0]/80 mb-1">Bottom Tagline</label>
           <input type="text" id="inp-tagline" oninput="updateTicket()" class="w-full bg-[#0E2931] border border-[#E2E2E0]/20 rounded-xl px-3 py-1.5 text-xs text-[#E2E2E0] focus:outline-none focus:border-[#2B7574]" />
         </div>
+
+        <div class="pt-2 flex flex-col gap-2">
+          <button type="button" onclick="saveCurrentMovieToArchive()" class="w-full px-4 py-2.5 rounded-xl bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold text-xs shadow-lg border border-[#E2E2E0]/25 transition cursor-pointer flex items-center justify-center gap-2">
+            <span>💾 Save to My Tickets</span>
+          </button>
+          <button type="button" id="btn-delete-custom" onclick="deleteCurrentCustomMovie()" class="hidden w-full px-4 py-2 rounded-xl bg-[#861211]/85 hover:bg-[#861211] text-[#E2E2E0] font-semibold text-xs border border-[#E2E2E0]/20 transition cursor-pointer">
+            Delete Saved Movie
+          </button>
+        </div>
       </div>
 
     </aside>
@@ -998,6 +996,7 @@
     };
 
     const ARCHIVE_KEYS = ['dune', 'doomsday'];
+    const CUSTOM_MOVIES_KEY = 'our_cinema_custom_movies_v1';
     const JOURNAL_STORAGE_KEY = 'our_cinema_private_journal_v1';
     const ALBUM_PIN_KEY = 'our_cinema_album_pin_v1';
     let currentRating = 5;
@@ -1008,12 +1007,201 @@
     let journalData = {};
     let isAlbumUnlocked = true;
 
+    function loadCustomMovies() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_MOVIES_KEY);
+        if (!raw) return;
+        const savedList = JSON.parse(raw);
+        if (Array.isArray(savedList)) {
+          savedList.forEach(movie => {
+            if (movie && movie.id && !PRESETS[movie.id]) {
+              PRESETS[movie.id] = movie;
+              if (!ARCHIVE_KEYS.includes(movie.id)) ARCHIVE_KEYS.push(movie.id);
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Could not load saved custom movies:', e);
+      }
+    }
+
+    function persistCustomMovies() {
+      try {
+        const list = ARCHIVE_KEYS
+          .filter(k => k.startsWith('saved_') && PRESETS[k])
+          .map(k => PRESETS[k]);
+        localStorage.setItem(CUSTOM_MOVIES_KEY, JSON.stringify(list));
+      } catch (e) {
+        showToast('Device storage full — try a smaller poster image.');
+      }
+    }
+
+    function renderPresetStrip() {
+      const listEl = document.getElementById('preset-buttons-list');
+      if (!listEl) return;
+      listEl.innerHTML = ARCHIVE_KEYS.map((key, idx) => {
+        const m = PRESETS[key];
+        if (!m) return '';
+        const isActive = key === activePresetId;
+        const num = String(idx + 1).padStart(2, '0');
+        const shortDate = (m.date || '').split(' ')[0].replace(/^20\d{2}\./, '');
+        return `
+          <button onclick="loadPreset('${key}')" id="btn-preset-${key}" class="preset-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${isActive ? 'bg-[#E2E2E0] text-[#0E2931] shadow border border-[#E2E2E0]' : 'text-[#E2E2E0]/85 hover:text-[#E2E2E0] hover:bg-[#2B7574] border border-transparent'}">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${m.colors?.accent || '#2B7574'};"></span>
+            <span class="max-w-[160px] truncate">${num}. ${m.title}</span>
+            <span class="text-[10px] font-mono opacity-70">${shortDate}</span>
+          </button>
+        `;
+      }).join('');
+
+      // Keep the album badge count in sync
+      const albumTab = document.getElementById('tab-btn-album');
+      const countBadge = albumTab?.querySelector('span:last-child');
+      if (countBadge) countBadge.textContent = String(ARCHIVE_KEYS.length);
+    }
+
+    function saveCurrentMovieToArchive() {
+      updateTicket();
+      const title = (document.getElementById('inp-title').value || 'CUSTOM MOVIE').trim();
+      const subtitle = document.getElementById('inp-subtitle').value || '';
+      const year = document.getElementById('inp-year').value || '[2026]';
+      const release = document.getElementById('inp-release').value || '';
+      const director = document.getElementById('inp-director').value || '';
+      const cast = document.getElementById('inp-cast').value || '';
+      const formatMeta = document.getElementById('inp-format-meta').value || '';
+      const quote = document.getElementById('inp-quote').value || '';
+      const date = document.getElementById('inp-date').value || '';
+      const time = document.getElementById('inp-time').value || '';
+      const theater = document.getElementById('inp-theater').value || '';
+      const screen = document.getElementById('inp-screen').value || '';
+      const seats = document.getElementById('inp-seats').value || '';
+      const bookingRef = document.getElementById('inp-ref').value || '';
+      const tagline = document.getElementById('inp-tagline').value || 'MEET PLAY SHARE™';
+      const poster = document.getElementById('inp-poster').value || '';
+      const fontStyle = document.getElementById('inp-font-style').value || 'sans';
+      const colors = {
+        bg: document.getElementById('inp-color-bg').value,
+        bg2: document.getElementById('inp-color-bg2').value,
+        ink: document.getElementById('inp-color-ink').value,
+        accent: document.getElementById('inp-color-accent').value
+      };
+
+      let targetId = activePresetId;
+      if (activePresetId === 'custom' || !ARCHIVE_KEYS.includes(activePresetId)) {
+        targetId = 'saved_' + Date.now();
+        const editionNo = `No. ${String(ARCHIVE_KEYS.length + 1).padStart(2, '0')}`;
+        PRESETS[targetId] = {
+          id: targetId,
+          editionNo,
+          title, subtitle, year, release, director, cast, formatMeta,
+          rating: currentRating, quote, date, time, theater, screen, seats, bookingRef, tagline,
+          poster, fontStyle, colors
+        };
+        DEFAULT_MOVIE_COLORS[targetId] = { ...colors };
+        ARCHIVE_KEYS.push(targetId);
+        activePresetId = targetId;
+      } else {
+        Object.assign(PRESETS[targetId], {
+          title, subtitle, year, release, director, cast, formatMeta,
+          rating: currentRating, quote, date, time, theater, screen, seats, bookingRef, tagline,
+          poster, fontStyle, colors
+        });
+      }
+
+      persistCustomMovies();
+      renderPresetStrip();
+      const delBtn = document.getElementById('btn-delete-custom');
+      if (delBtn) delBtn.classList.toggle('hidden', !activePresetId.startsWith('saved_'));
+      showToast(`Saved "${title}" to your tickets!`);
+    }
+
+    function deleteCurrentCustomMovie() {
+      if (!activePresetId.startsWith('saved_')) return;
+      const title = PRESETS[activePresetId]?.title || 'this movie';
+      const idx = ARCHIVE_KEYS.indexOf(activePresetId);
+      if (idx !== -1) ARCHIVE_KEYS.splice(idx, 1);
+      delete PRESETS[activePresetId];
+      persistCustomMovies();
+      loadPreset('dune', false);
+      renderPresetStrip();
+      showToast(`Removed "${title}" from your tickets`);
+    }
+
+    // Extract a harmonious dark/secondary/ink/accent palette from any poster image
+    async function extractAndApplyPalette(imageUrl) {
+      if (!imageUrl) return;
+      try {
+        const dataUrl = imageUrl.startsWith('data:') ? imageUrl : await imageUrlToDataUrl(imageUrl);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = dataUrl;
+        });
+
+        const canvas = document.createElement('canvas');
+        const size = 48;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+
+        let rSum = 0, gSum = 0, bSum = 0, count = 0;
+        let bestSat = -1, accR = 79, accG = 172, accB = 229;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+          if (a < 128) continue;
+          rSum += r; gSum += g; bSum += b; count++;
+
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const sat = max === 0 ? 0 : (max - min) / max;
+          const lum = (r + g + b) / 3;
+          if (lum > 45 && lum < 230 && sat > bestSat) {
+            bestSat = sat;
+            accR = r; accG = g; accB = b;
+          }
+        }
+
+        if (!count) return;
+        const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+        const toHex = (r, g, b) => '#' + [r, g, b].map(x => clamp(x).toString(16).padStart(2, '0')).join('');
+
+        const avgR = rSum / count, avgG = gSum / count, avgB = bSum / count;
+        const bgHex = toHex(avgR * 0.28, avgG * 0.28, avgB * 0.28);
+        const bg2Hex = toHex(avgR * 0.48 + 14, avgG * 0.48 + 14, avgB * 0.48 + 14);
+        const inkHex = toHex(Math.min(248, avgR * 0.15 + 225), Math.min(245, avgG * 0.15 + 222), Math.min(240, avgB * 0.15 + 216));
+        const accentHex = toHex(accR, accG, accB);
+
+        document.getElementById('inp-color-bg').value = bgHex;
+        document.getElementById('inp-color-bg2').value = bg2Hex;
+        document.getElementById('inp-color-ink').value = inkHex;
+        document.getElementById('inp-color-accent').value = accentHex;
+        updateColors();
+        showToast('Color palette updated from poster photo!');
+      } catch (e) {
+        console.warn('Auto palette extraction skipped:', e);
+      }
+    }
+
+    function getJournalEntry(key) {
+      if (!journalData[key]) journalData[key] = { text: '', photo: '' };
+      return journalData[key];
+    }
+
     function loadJournalData() {
       try {
         const raw = localStorage.getItem(JOURNAL_STORAGE_KEY);
-        if (raw) journalData = JSON.parse(raw);
+        journalData = raw ? JSON.parse(raw) : {};
       } catch (e) {
+        console.warn('Could not load journal data:', e);
         journalData = {};
+      }
+      if (localStorage.getItem(ALBUM_PIN_KEY)) {
+        isAlbumUnlocked = false;
       }
       updateLockButtonLabel();
     }
@@ -1024,11 +1212,6 @@
       } catch (e) {
         showToast('Device storage full — try a smaller photo.');
       }
-    }
-
-    function getJournalEntry(key) {
-      if (!journalData[key]) journalData[key] = { text: '', photo: '' };
-      return journalData[key];
     }
 
     function updateLockButtonLabel() {
@@ -1101,7 +1284,9 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      loadCustomMovies();
       loadJournalData();
+      renderPresetStrip();
       renderRatingBoxes();
       loadPreset('dune', false);
     });
@@ -1111,13 +1296,9 @@
       if (!data) return;
       activePresetId = presetKey;
 
-      document.querySelectorAll('.preset-btn').forEach(btn => {
-        const isActive = btn.id === `btn-preset-${presetKey}`;
-        if (btn.id === 'btn-preset-custom') return;
-        btn.className = isActive
-          ? 'preset-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 bg-[#E2E2E0] text-[#0E2931] shadow border border-[#E2E2E0] cursor-pointer'
-          : 'preset-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 text-[#E2E2E0]/85 hover:text-[#E2E2E0] hover:bg-[#2B7574] border border-transparent cursor-pointer';
-      });
+      renderPresetStrip();
+      const delBtn = document.getElementById('btn-delete-custom');
+      if (delBtn) delBtn.classList.toggle('hidden', !presetKey.startsWith('saved_'));
 
       document.getElementById('inp-poster').value = data.poster;
       document.getElementById('inp-title').value = data.title;
@@ -1215,6 +1396,8 @@
       if (PRESETS[activePresetId]) PRESETS[activePresetId].poster = trimmed;
       document.getElementById('back-poster-img').src = trimmed;
       document.getElementById('front-bg-poster').src = trimmed;
+      clearTimeout(window._paletteTimer);
+      window._paletteTimer = setTimeout(() => extractAndApplyPalette(trimmed), 450);
     }
 
     function handlePosterUpload(event) {
@@ -1224,7 +1407,7 @@
       reader.onload = (e) => {
         document.getElementById('inp-poster').value = e.target.result;
         handlePosterUrlChange(e.target.result);
-        showToast('Custom poster uploaded!');
+        showToast('Custom poster uploaded & palette updated!');
       };
       reader.readAsDataURL(file);
     }

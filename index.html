@@ -1165,6 +1165,7 @@
           quote: rawQuote, date, time, theater, screen, seats, bookingRef, tagline
         });
       }
+      schedulePdfPrebuild();
     }
 
     function setViewMode(mode) {
@@ -1524,10 +1525,31 @@
     // Share ticket PDF directly to WhatsApp across iOS, Android, and Laptops
     let cachedTicketPdf = null;
     let cachedTicketKey = null;
+    let pdfPrebuildTimer = null;
+    let isPdfPrebuilding = false;
 
     function getTicketCacheKey() {
       const p = PRESETS[activePresetId] || PRESETS.dune;
       return JSON.stringify([p.id, p.title, p.date, p.time, p.theater, p.screen, p.seats, p.bookingRef, p.poster, p.rating, p.quote, p.colors]);
+    }
+
+    function schedulePdfPrebuild() {
+      clearTimeout(pdfPrebuildTimer);
+      pdfPrebuildTimer = setTimeout(async () => {
+        if (isPdfPrebuilding) return;
+        const key = getTicketCacheKey();
+        if (cachedTicketPdf && cachedTicketKey === key) return;
+        isPdfPrebuilding = true;
+        try {
+          const result = await generateCurrentTicketPDF();
+          cachedTicketPdf = result;
+          cachedTicketKey = key;
+        } catch (err) {
+          console.warn('Background PDF prebuild skipped:', err);
+        } finally {
+          isPdfPrebuilding = false;
+        }
+      }, 900);
     }
 
     async function shareTicketToWhatsApp() {

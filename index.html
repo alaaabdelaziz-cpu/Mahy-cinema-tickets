@@ -139,6 +139,29 @@
       display: none !important;
     }
 
+    /* Prevent html2canvas from slicing off descenders & wrapped lines */
+    .pdf-capture-mode .truncate,
+    .pdf-capture-mode .line-clamp-2,
+    .pdf-capture-mode .line-clamp-3 {
+      overflow: visible !important;
+      display: block !important;
+      -webkit-line-clamp: unset !important;
+      white-space: normal !important;
+      text-overflow: clip !important;
+    }
+
+    .pdf-capture-mode #disp-date,
+    .pdf-capture-mode #disp-time,
+    .pdf-capture-mode #disp-quote,
+    .pdf-capture-mode #disp-theater,
+    .pdf-capture-mode #disp-seats-front,
+    .pdf-capture-mode #disp-cast,
+    .pdf-capture-mode #back-top-quote,
+    .pdf-capture-mode #back-minimal-title {
+      line-height: 1.45 !important;
+      padding-bottom: 2px !important;
+    }
+
     .paper-grain {
       background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.55'/%3E%3C/svg%3E");
       mix-blend-mode: overlay;
@@ -1328,18 +1351,28 @@
     }
 
     async function imageUrlToDataUrl(url) {
-      try {
-        const res = await fetch(url, { mode: 'cors' });
-        if (!res.ok) return url;
+      const toDataUrl = async (targetUrl) => {
+        const res = await fetch(targetUrl, { mode: 'cors' });
+        if (!res.ok) throw new Error('Fetch failed');
         const blob = await res.blob();
-        return await new Promise((resolve) => {
+        return await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onloadend = () => resolve(reader.result);
-          reader.onerror = () => resolve(url);
+          reader.onerror = reject;
           reader.readAsDataURL(blob);
         });
+      };
+
+      try {
+        return await toDataUrl(url);
       } catch (e) {
-        return url;
+        try {
+          // CORS-safe image proxy fallback so html2canvas can embed TMDB posters
+          const proxyUrl = `https://wsrv.nl/?url=${encodeURIComponent(url.replace(/^https?:\/\//, ''))}`;
+          return await toDataUrl(proxyUrl);
+        } catch (err2) {
+          return url;
+        }
       }
     }
 
@@ -1483,14 +1516,14 @@
         }
       } catch (err) {
         console.error('PDF export error:', err);
-        showToast('Could not generate PDF — please check your internet connection.');
+        showToast('Could not generate PDF.');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHTML;
       }
     }
 
-    // Share ticket PDF directly to WhatsApp (native share on mobile, download + wa.me on desktop)
+    // Share ticket PDF directly to WhatsApp (native share on mobile, download + copy text fallback)
     async function shareTicketToWhatsApp() {
       const btn = document.getElementById('btn-share-wa');
       const originalHTML = btn.innerHTML;
@@ -1502,15 +1535,15 @@
         const { pdf, pdfFile, fileName, data } = await generateCurrentTicketPDF();
         const message = `🎟️ *${data.title}*\n📅 ${data.date} • ${data.time}\n📍 ${data.theater}\n💺 ${data.seats}\n🔑 Ref: ${data.bookingRef}`;
 
-        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        if (navigator.share) {
           try {
-            await navigator.share({
-              title: `${data.title} — Cinema Ticket`,
-              text: message,
-              files: [pdfFile]
-            });
-            showToast('Shared to WhatsApp!');
-            return;
+            if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+              await navigator.share({
+                files: [pdfFile]
+              });
+              showToast('Shared to WhatsApp!');
+              return;
+            }
           } catch (shareErr) {
             if (shareErr && shareErr.name === 'AbortError') {
               showToast('Share cancelled');
@@ -1519,10 +1552,19 @@
           }
         }
 
-        // Desktop fallback: download the PDF and open WhatsApp Web/App with message ready
+        // Fallback: save the PDF and copy the movie message so the user can attach it in WhatsApp
         pdf.save(fileName);
-        window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
-        showToast(`PDF saved! Attach ${fileName} in WhatsApp.`);
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = message;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (copyErr) {
+          console.warn('Copy skipped:', copyErr);
+        }
+        showToast(`Saved ${fileName}! Open WhatsApp and attach the PDF.`);
       } catch (err) {
         console.error('WhatsApp share error:', err);
         showToast('Could not prepare WhatsApp PDF.');

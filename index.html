@@ -1384,12 +1384,15 @@
           <div class="sleeve-flip-wrap" onclick="this.classList.toggle('is-flipped')" title="Click to rotate 180°">
             <div class="sleeve-flip-inner">
               <div class="sleeve-flip-face cursor-pointer group relative w-full h-[154px] rounded-xl overflow-hidden shadow-lg" style="background:${m.colors.bg};">
-                <img src="${m.poster}" referrerpolicy="no-referrer" alt="${m.title}" class="absolute inset-0 w-full h-full object-cover object-center" />
-                <div class="absolute inset-0" style="background: linear-gradient(90deg, rgba(10,14,16,0.85) 0%, rgba(10,14,16,0.18) 55%, rgba(10,14,16,0.55) 100%);"></div>
+                <img src="${m.poster}" referrerpolicy="no-referrer" alt="${m.title}" class="absolute top-1/2 left-1/2 w-[154px] h-[520px] max-w-none -translate-x-1/2 -translate-y-1/2 rotate-90 object-cover object-center" />
+                <div class="absolute inset-0" style="background: linear-gradient(90deg, rgba(10,14,16,0.82) 0%, rgba(10,14,16,0.12) 55%, rgba(10,14,16,0.50) 100%);"></div>
                 <div class="relative z-10 h-full p-3 flex flex-col justify-between">
-                  <div class="flex items-center justify-between text-[8px] font-mono uppercase text-white">
-                    <span class="px-1.5 py-0.5 rounded bg-black/50">${m.editionNo}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-black/50">${m.screen} • ↻ 180°</span>
+                  <div class="flex items-center justify-between text-[8px] font-mono uppercase text-white gap-1">
+                    <span class="px-1.5 py-0.5 rounded bg-black/55">${m.editionNo} • ${m.screen}</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="event.stopPropagation(); openAlbumModal('${key}')" class="px-1.5 py-0.5 rounded bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold cursor-pointer transition">+ Journal / Photo</button>
+                      <button type="button" onclick="event.stopPropagation(); this.closest('.sleeve-flip-wrap').classList.toggle('is-flipped')" class="px-1.5 py-0.5 rounded bg-black/65 hover:bg-black/85 text-white font-bold cursor-pointer transition">↻ 180°</button>
+                    </div>
                   </div>
                   <div>
                     <div class="text-sm font-bold uppercase tracking-wider" style="color:${m.colors.accent};">${m.title}</div>
@@ -1426,9 +1429,9 @@
                     <div class="font-bold truncate" style="color:${m.colors.accent};">${m.bookingRef}</div>
                   </div>
                 </div>
-                <div class="flex items-center justify-between text-[7px] font-mono uppercase opacity-80 pt-1" style="border-top:1px solid ${borderCol};">
-                  <span>${m.formatMeta}</span>
-                  <span>↻ 180° JOURNAL</span>
+                <div class="flex items-center justify-between text-[7px] font-mono uppercase opacity-95 pt-1" style="border-top:1px solid ${borderCol};">
+                  <button type="button" onclick="event.stopPropagation(); openAlbumModal('${key}')" class="px-1.5 py-0.5 rounded bg-[#2B7574] hover:bg-[#368f8e] text-[#E2E2E0] font-bold cursor-pointer transition">+ Journal / Photo</button>
+                  <button type="button" onclick="event.stopPropagation(); this.closest('.sleeve-flip-wrap').classList.toggle('is-flipped')" class="px-1.5 py-0.5 rounded bg-black/55 hover:bg-black/80 text-white font-bold cursor-pointer transition">↻ 180° Flip</button>
                 </div>
               </div>
             </div>

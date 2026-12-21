@@ -1305,6 +1305,44 @@
         <div class="space-y-2 text-xs text-[#E2E2E0] max-w-xs">
           <p><strong class="text-[#2B7574]">Theater:</strong> ${m.theater}</p>
           <p><strong class="text-[#2B7574]">Date & Time:</strong> ${m.date} • ${m.time}</p>
+          <p><strong class="text-[#2B7574]">Screen:</strong> ${m.screen}</p>
+          <p><strong class="text-[#2B7574]">Seats:</strong> ${m.seats}</p>
+          <p><strong class="text-[#2B7574]">Price / Format:</strong> ${m.formatMeta}</p>
+          <p><strong class="text-[#2B7574]">Booking Ref:</strong> ${m.bookingRef}</p>
+        </div>
+      `;
+      document.getElementById('album-modal').classList.remove('hidden');
+    }
+
+    function closeAlbumModal() {
+      document.getElementById('album-modal').classList.add('hidden');
+    }
+
+    function openInStudioFromModal() {
+      const k = modalPresetId;
+      closeAlbumModal();
+      if (k) {
+        switchMainTab('studio');
+        loadPreset(k);
+      }
+    }
+
+    async function imageUrlToDataUrl(url) {
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) return url;
+        const blob = await res.blob();
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = () => resolve(url);
+          reader.readAsDataURL(blob);
+        });
+      } catch (e) {
+        return url;
+      }
+    }
+
     // Build the ticket PDF with razor-sharp vector scalloped edges directly inside jsPDF
     function drawPdfTicketScallops(pdf, x, y, w, h, bgRgb = [14, 41, 49]) {
       const sx = w / 280;

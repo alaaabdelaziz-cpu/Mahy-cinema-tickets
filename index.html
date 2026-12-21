@@ -112,12 +112,27 @@
     }
 
     /* Clean unmasked mode used ONLY during html2canvas PDF capture so it never turns black */
+    .pdf-capture-mode {
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 28px !important;
+      padding: 28px !important;
+      background-color: #0E2931 !important;
+    }
+
     .pdf-capture-mode .ticket-scalloped {
       -webkit-mask-image: none !important;
       mask-image: none !important;
       box-shadow: none !important;
-      border-radius: 6px !important;
+      border-radius: 0 !important;
       transform: none !important;
+      overflow: visible !important;
+    }
+
+    .pdf-capture-mode #ticket-back,
+    .pdf-capture-mode #ticket-front {
+      overflow: hidden !important;
     }
 
     .pdf-capture-mode .paper-grain {
@@ -1319,7 +1334,6 @@
           reader.readAsDataURL(blob);
         });
       } catch (e) {
-        // Fallback through a CORS-friendly proxy if direct fetch is blocked
         const proxyUrl = `https://wsrv.nl/?url=${encodeURIComponent(url.replace(/^https?:\/\//, ''))}`;
         const res = await fetch(proxyUrl);
         if (!res.ok) throw new Error('Proxy fetch failed');
@@ -1333,10 +1347,54 @@
       }
     }
 
-    // Fixed PDF Export: embeds poster as base64 data URL & disables mask-image so tickets render in full color
+    // Carve the exact scalloped corners and 7 top/bottom perforations onto a captured ticket canvas
+    function punchTicketScallops(sourceCanvas, bgColor = '#0E2931') {
+      const w = sourceCanvas.width;
+      const h = sourceCanvas.height;
+      const scale = w / 280;
+      const ctx = sourceCanvas.getContext('2d');
+      ctx.save();
+      ctx.fillStyle = bgColor;
+
+      const carve = (cx, cy, r) => {
+        ctx.beginPath();
+        ctx.arc(cx * scale, cy * scale, r * scale, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      // 4 scalloped corners
+      carve(0, 0, 10);
+      carve(280, 0, 10);
+      carve(0, 560, 10);
+      carve(280, 560, 10);
+
+      // 7 circular perforations on top & bottom edges
+      [35, 70, 105, 140, 175, 210, 245].forEach(x => {
+        carve(x, 0, 6.5);
+        carve(x, 560, 6.5);
+      });
+      ctx.restore();
+      return sourceCanvas;
+    }
+
+    // Capture a single ticket element cleanly as a notched PNG canvas
+    async function captureTicketCanvas(el, bgColor = '#0E2931') {
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: null,
+        logging: false
+      });
+      return punchTicketScallops(canvas, bgColor);
+    }
+
+    // Share / Download PDF ONLY (never opens print dialog) with exact scalloped edges
     async function shareCurrentTicketPDF() {
       const btn = document.getElementById('btn-share-pdf');
       const target = document.getElementById('export-tickets-pair');
+      const ticketBackEl = document.getElementById('ticket-back');
+      const ticketFrontEl = document.getElementById('ticket-front');
       const backImg = document.getElementById('back-poster-img');
       const frontImg = document.getElementById('front-bg-poster');
       const data = PRESETS[activePresetId] || PRESETS.dune;
@@ -1345,32 +1403,31 @@
       const originalHTML = btn.innerHTML;
       const origBackSrc = backImg.src;
       const origFrontSrc = frontImg.src;
+      const origBackHidden = ticketBackEl.classList.contains('hidden');
+      const origFrontHidden = ticketFrontEl.classList.contains('hidden');
 
       btn.disabled = true;
       btn.innerHTML = `<span>Generating PDF...</span>`;
       showToast('Creating shareable PDF...');
 
-      // Temporarily remove CSS mask-image so html2canvas renders full color instead of solid black
+      // Temporarily show both tickets cleanly without CSS masks so html2canvas captures full color
+      ticketBackEl.classList.remove('hidden');
+      ticketFrontEl.classList.remove('hidden');
       target.classList.add('pdf-capture-mode');
 
       try {
-        // Embed the poster as a base64 data URL so html2canvas won't drop it as a cross-origin image
         if (origBackSrc && !origBackSrc.startsWith('data:')) {
           const dataUrl = await imageUrlToDataUrl(origBackSrc);
           backImg.src = dataUrl;
           frontImg.src = dataUrl;
         }
 
-        await new Promise(r => setTimeout(r, 120));
-        const canvas = await html2canvas(target, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: false,
-          backgroundColor: '#0E2931',
-          logging: false
-        });
+        await new Promise(r => setTimeout(r, 150));
 
-        const imgData = canvas.toDataURL('image/png');
+        // Capture each ticket individually and carve its sharp scalloped notches
+        const backCanvas = await captureTicketCanvas(ticketBackEl, '#0E2931');
+        const frontCanvas = await captureTicketCanvas(ticketFrontEl, '#0E2931');
+
         const { jsPDF } = window.jspdf;
         const pdf = new jsPDF({
           orientation: 'landscape',
@@ -1380,37 +1437,50 @@
 
         const pageW = pdf.internal.pageSize.getWidth();
         const pageH = pdf.internal.pageSize.getHeight();
-        const ratio = Math.min((pageW - 20) / canvas.width, (pageH - 20) / canvas.height);
-        const imgW = canvas.width * ratio;
-        const imgH = canvas.height * ratio;
-        const x = (pageW - imgW) / 2;
-        const y = (pageH - imgH) / 2;
-
         pdf.setFillColor(14, 41, 49);
         pdf.rect(0, 0, pageW, pageH, 'F');
-        pdf.addImage(imgData, 'PNG', x, y, imgW, imgH);
+
+        // Exact collectible dimensions: 70mm x 140mm each, centered side-by-side
+        const tktW = 70;
+        const tktH = 140;
+        const gap = 16;
+        const startX = (pageW - (tktW * 2 + gap)) / 2;
+        const startY = (pageH - tktH) / 2;
+
+        pdf.addImage(backCanvas.toDataURL('image/png'), 'PNG', startX, startY, tktW, tktH);
+        pdf.addImage(frontCanvas.toDataURL('image/png'), 'PNG', startX + tktW + gap, startY, tktW, tktH);
 
         const pdfBlob = pdf.output('blob');
         const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
 
         if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-          await navigator.share({
-            title: `${data.title} — Cinema Ticket`,
-            text: `Collectible ticket for ${data.title} (${data.date})`,
-            files: [pdfFile]
-          });
-          showToast('Ticket PDF shared!');
+          try {
+            await navigator.share({
+              title: `${data.title} — Cinema Ticket`,
+              text: `Collectible ticket for ${data.title} (${data.date})`,
+              files: [pdfFile]
+            });
+            showToast('Ticket PDF shared!');
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') {
+              showToast('Share cancelled');
+            } else {
+              pdf.save(fileName);
+              showToast(`Downloaded ${fileName}`);
+            }
+          }
         } else {
           pdf.save(fileName);
           showToast(`Downloaded ${fileName}`);
         }
       } catch (err) {
-        console.warn('PDF export fallback:', err);
-        showToast('Opening Print to PDF...');
-        window.print();
+        console.error('PDF export error:', err);
+        showToast('Could not generate PDF — please check your internet connection.');
       } finally {
         backImg.src = origBackSrc;
         frontImg.src = origFrontSrc;
+        if (origBackHidden) ticketBackEl.classList.add('hidden');
+        if (origFrontHidden) ticketFrontEl.classList.add('hidden');
         target.classList.remove('pdf-capture-mode');
         btn.disabled = false;
         btn.innerHTML = originalHTML;

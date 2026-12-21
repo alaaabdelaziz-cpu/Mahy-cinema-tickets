@@ -1502,57 +1502,75 @@
               files: [pdfFile]
             });
             showToast('Ticket PDF shared!');
+            return;
           } catch (shareErr) {
             if (shareErr && shareErr.name === 'AbortError') {
               showToast('Share cancelled');
-            } else {
-              pdf.save(fileName);
-              showToast(`Downloaded ${fileName}`);
+              return;
             }
           }
-        } else {
-          pdf.save(fileName);
-          showToast(`Downloaded ${fileName}`);
         }
+        pdf.save(fileName);
+        showToast(`Downloaded ${fileName}`);
       } catch (err) {
         console.error('PDF export error:', err);
-        showToast('Could not generate PDF.');
+        showToast('Could not generate PDF. Please try again.');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHTML;
       }
     }
 
-    // Share ticket PDF directly to WhatsApp (native share on mobile, download + copy text fallback)
+    // Share ticket PDF directly to WhatsApp across iOS, Android, and Laptops
+    let cachedTicketPdf = null;
+    let cachedTicketKey = null;
+
+    function getTicketCacheKey() {
+      const p = PRESETS[activePresetId] || PRESETS.dune;
+      return JSON.stringify([p.id, p.title, p.date, p.time, p.theater, p.screen, p.seats, p.bookingRef, p.poster, p.rating, p.quote, p.colors]);
+    }
+
     async function shareTicketToWhatsApp() {
       const btn = document.getElementById('btn-share-wa');
       const originalHTML = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<span>Preparing...</span>`;
-      showToast('Preparing ticket PDF for WhatsApp...');
 
       try {
-        const { pdf, pdfFile, fileName, data } = await generateCurrentTicketPDF();
+        const key = getTicketCacheKey();
+        let result = (cachedTicketPdf && cachedTicketKey === key) ? cachedTicketPdf : null;
+
+        if (!result) {
+          showToast('Preparing ticket PDF for WhatsApp...');
+          result = await generateCurrentTicketPDF();
+          cachedTicketPdf = result;
+          cachedTicketKey = key;
+        }
+
+        const { pdf, pdfFile, fileName, data } = result;
         const message = `🎟️ *${data.title}*\n📅 ${data.date} • ${data.time}\n📍 ${data.theater}\n💺 ${data.seats}\n🔑 Ref: ${data.bookingRef}`;
 
-        if (navigator.share) {
+        // 1. Try native OS Share Sheet (best on iOS Safari/Chrome & Android Chrome)
+        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
           try {
-            if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-              await navigator.share({
-                files: [pdfFile]
-              });
-              showToast('Shared to WhatsApp!');
-              return;
-            }
+            await navigator.share({
+              title: `${data.title} — Cinema Ticket`,
+              text: message,
+              files: [pdfFile]
+            });
+            showToast('Shared to WhatsApp!');
+            return;
           } catch (shareErr) {
             if (shareErr && shareErr.name === 'AbortError') {
               showToast('Share cancelled');
               return;
             }
+            // Fall through to WhatsApp link + download if user gesture expired
           }
         }
 
-        // Fallback: save the PDF and copy the movie message so the user can attach it in WhatsApp
+        // 2. Fallback for Laptops / Desktop & restricted mobile browsers:
+        // Download the PDF, copy message, and open WhatsApp directly
         pdf.save(fileName);
         try {
           const ta = document.createElement('textarea');
@@ -1564,7 +1582,15 @@
         } catch (copyErr) {
           console.warn('Copy skipped:', copyErr);
         }
-        showToast(`Saved ${fileName}! Open WhatsApp and attach the PDF.`);
+
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        if (isMobile) {
+          window.location.href = waUrl;
+        } else {
+          window.open(waUrl, '_blank', 'noopener,noreferrer');
+        }
+        showToast(`PDF saved (${fileName}) — attach it in WhatsApp!`);
       } catch (err) {
         console.error('WhatsApp share error:', err);
         showToast('Could not prepare WhatsApp PDF.');
